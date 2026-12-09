@@ -9,10 +9,12 @@ import forest from "../../../../public/images/forest-dieny-portinanni.jpg";
 import { useIntermediaries } from "@/queries/intermediaries";
 import { Alert } from "@/components/ui/Alert";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { INTERMEDIARIES_WRITE, useHasPermission } from "@/lib/permissions";
 
 export default function IntermediariesPage() {
   const { data: intermediaries = [], isPending: loading, error: loadError } = useIntermediaries();
   const error = loadError ? loadError.message || "Could not load intermediaries." : "";
+  const canRegister = useHasPermission(INTERMEDIARIES_WRITE) === true;
 
   return (
     <div className="relative isolate space-y-8">
@@ -28,9 +30,11 @@ export default function IntermediariesPage() {
         title="Intermediaries"
         subtitle="View registered intermediaries and the functions assigned to them."
         actions={
-          <Link href="/intermediaries/new" className={buttonClass("primary")}>
-            Register intermediary
-          </Link>
+          canRegister && (
+            <Link href="/intermediaries/new" className={buttonClass("primary")}>
+              Register intermediary
+            </Link>
+          )
         }
       />
 
@@ -52,16 +56,20 @@ export default function IntermediariesPage() {
             No intermediaries yet
           </h2>
 
-          <p className="mt-2 text-sm text-fg/75">
-            Register as an Intermediary and specify your credentials and support services.
-          </p>
+          {canRegister && (
+            <>
+              <p className="mt-2 text-sm text-fg/75">
+                Register as an Intermediary and specify your credentials and support services.
+              </p>
 
-          <Link
-            href="/intermediaries/new"
-            className={`mt-5 ${buttonClass("primary")}`}
-          >
-            Register intermediary
-          </Link>
+              <Link
+                href="/intermediaries/new"
+                className={`mt-5 ${buttonClass("primary")}`}
+              >
+                Register intermediary
+              </Link>
+            </>
+          )}
         </div>
       )}
 
