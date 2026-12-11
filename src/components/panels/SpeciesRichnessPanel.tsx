@@ -105,16 +105,15 @@ export default function SpeciesRichnessPanel({
             The SRI is calculated based on established indicator species frameworks for habitat-specific biodiversity assessment. The methodology integrates species distribution modeling, with source data retrieved from GBIF(Global Biodiversity Information Facility), and using ensemble model for the calculation.
           </p>
           <a
-            href="#"
-            onClick={(e) => {
-              e.preventDefault();
-              // TODO: Add proper link when available
-              console.log("Link to reference paper - to be updated");
-            }}
+            href="https://www.sciencedirect.com/science/article/pii/S1470160X26007259"
+            target="_blank"
+            rel="noopener noreferrer"
             className="inline-flex items-center gap-2 text-sm text-accent-400 hover:text-accent-300 transition-colors"
           >
             <LinkIcon className="h-3.5 w-3.5" />
-            <span>Siham et al. Year - Reference here</span>
+            <span>
+              Eddamiri et al. (2026), Risk and resilience of indicator bird species under climate and land-cover change, Ecological Indicators, 190, 115324
+            </span>
           </a>
         </div>
 
