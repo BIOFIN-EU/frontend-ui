@@ -25,22 +25,19 @@ export default function ClimateResiliencePanel({
   biodiversityRiskData,
   resiliencyData,
 }: ClimateResiliencePanelProps) {
-  // 5x5 Matrix: Climate Resiliency (rows) vs Biodiversity Risk (columns)
+  // 3x3 Matrix: Climate Resiliency (rows) vs Biodiversity Risk (columns)
+  // Columns follow riskLevels order: high, medium, low
   const matrix = [
     // High Resiliency
-    ["AP I", "AP I", "AP II", "AP II", "PP"],
-    // Medium-High Resiliency
-    ["AR I", "AR I", "AR II", "AR II", "PR"],
+    ["AP I", "AP II", "PP"],
     // Medium Resiliency
-    ["AR I", "AR I", "AR II", "AR II", "PR"],
-    // Medium-Low Resiliency
-    ["AR I", "AR I", "AR II", "AR II", "PR"],
+    ["AR I", "AR II", "PR"],
     // Low Resiliency
-    ["LP", "LP", "LP", "LP", "LP"]
+    ["LP", "LP", "LP"]
   ];
 
-  const riskLevels = ["high", "medium-high", "medium", "medium-low", "low"];
-  const resiliencyLevels = ["high", "medium-high", "medium", "medium-low", "low"];
+  const riskLevels = ["high", "medium", "low"];
+  const resiliencyLevels = ["high", "medium", "low"];
   const getCellColor = (value: string): string => {
     if (value === "Low Priority") {
       const meta = Object.values(recommendationsMeta || {}).find(m => m.label_short === "Low Priority");
@@ -67,24 +64,21 @@ export default function ClimateResiliencePanel({
   };
 
   // Get risk level description based on mean value
+  // Same rule as backend: low < 0.33 <= medium < 0.66 <= high
   const getRiskLevel = (meanValue: number | undefined) => {
     if (meanValue === undefined) return "Unknown";
-    if (meanValue <= 0.0929) return "Low";
-    if (meanValue <= 0.25) return "Medium-Low";
-    if (meanValue <= 0.5) return "Medium";
-    if (meanValue <= 0.75) return "Medium-High";
+    if (meanValue < 0.33) return "Low";
+    if (meanValue < 0.66) return "Medium";
     return "High";
   };
 
   // Get resiliency level description based on mean value
+  // Same class definitions as risk: low < 0.33 <= medium < 0.66 <= high
   const getResiliencyLevel = (meanValue: number | undefined) => {
     if (meanValue === undefined) return "Unknown";
-    // Assuming resiliency values are on a similar scale (0-1)
-    // Lower values might indicate lower resilience? Adjust based on your actual scale
-    if (meanValue >= 0.75) return "High";
-    if (meanValue >= 0.5) return "Medium";
-    if (meanValue >= 0.25) return "Low";
-    return "Very Low";
+    if (meanValue < 0.33) return "Low";
+    if (meanValue < 0.66) return "Medium";
+    return "High";
   };
 
   return (
@@ -323,15 +317,28 @@ export default function ClimateResiliencePanel({
           <p className="text-sm leading-relaxed text-fg/70 mb-3">
             This climate resilience framework integrates habitat risk and landscape resilience to prioritize management actions. The methodology follows established approaches for mapping priority areas for protection and restoration under climate change scenarios.
           </p>
-          <a
-            href="https://doi.org/10.1016/j.landurbplan.2024.105111"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-2 text-sm text-accent-400 hover:text-accent-300 transition-colors"
-          >
-            <LinkIcon className="h-3.5 w-3.5" />
-            <span>10.1016/j.landurbplan.2024.105111 - Landscape and Urban Planning</span>
-          </a>
+          <div className="flex flex-col items-start gap-2">
+            <a
+              href="https://openreview.net/pdf?id=PTjaQgUJBB"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-2 text-sm text-accent-400 hover:text-accent-300 transition-colors"
+            >
+              <LinkIcon className="h-3.5 w-3.5 shrink-0" />
+              <span>
+                Pontes et al., Supporting Finance for Europe&apos;s Biodiversity Through AI-based Climate-Resilience Prioritisation of Management Actions - BNAIC/BeNeLearn
+              </span>
+            </a>
+            <a
+              href="https://doi.org/10.1016/j.landurbplan.2024.105111"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-2 text-sm text-accent-400 hover:text-accent-300 transition-colors"
+            >
+              <LinkIcon className="h-3.5 w-3.5 shrink-0" />
+              <span>10.1016/j.landurbplan.2024.105111 - Landscape and Urban Planning</span>
+            </a>
+          </div>
         </div>
       </div>
     </>
