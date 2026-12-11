@@ -326,7 +326,7 @@ export default function ClimateResiliencePanel({
             >
               <LinkIcon className="h-3.5 w-3.5 shrink-0" />
               <span>
-                Pontes et al., Supporting Finance for Europe&apos;s Biodiversity Through AI-based Climate-Resilience Prioritisation of Management Actions - BNAIC/BeNeLearn
+                Pontes et al. (2026), Supporting Finance for Europe&apos;s Biodiversity Through AI-based Climate-Resilience Prioritisation of Management Actions - BNAIC/BeNeLearn
               </span>
             </a>
             <a
