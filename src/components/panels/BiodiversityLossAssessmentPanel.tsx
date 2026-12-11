@@ -3,20 +3,49 @@ import React from "react";
 import { X, ShieldAlert } from "lucide-react";
 import type { RiskThresholds as Thresholds } from "@/types/risk";
 
-function getRiskLabel(value: number, thresholds: Thresholds) {
-  const ordered = Object.entries(thresholds).sort((a, b) => a[1] - b[1]);
+/**
+ * Threshold semantics
+ * -------------------
+ * Each threshold is the UPPER bound of its class, as a fraction in [0, 1].
+ * Example: { low: 0.33, medium: 0.66, high: 1.0 } gives
+ *   low    : 0.00 <= v < 0.33
+ *   medium : 0.33 <= v < 0.66
+ *   high   : 0.66 <= v <= 1.00
+ * Classes are half-open intervals [lower, upper), matching the backend
+ * rule `if value < threshold` in `_class_from_value_and_thresholds`,
+ * so every value belongs to exactly one class.
+ */
+const SCALE_MIN = 0;
+const SCALE_MAX = 1;
 
-  let currentLabel = ordered[0]?.[0] ?? "unknown";
-  for (const [label, threshold] of ordered) {
-    if (value >= threshold) {
-      currentLabel = label;
-    }
-  }
-
-  return currentLabel;
+interface Segment {
+  label: string;
+  start: number; // lower bound (inclusive)
+  end: number; // upper bound (exclusive)
 }
 
-function prettifyRiskLabel(label: string) {
+function buildSegments(thresholds: Record<string, number>): Segment[] {
+  const ordered = Object.entries(thresholds)
+    .filter(([, upper]) => Number.isFinite(upper))
+    .sort((a, b) => a[1] - b[1]);
+
+  return ordered.map(([label, upper], index) => ({
+    label,
+    start: index === 0 ? SCALE_MIN : ordered[index - 1][1],
+    end: upper,
+  }));
+}
+
+function getClassLabel(value: number, segments: Segment[]): string {
+  if (segments.length === 0) return "unknown";
+  // First class whose upper bound is strictly greater than the value
+  // (same rule as the backend). Values >= the last bound fall into the
+  // last (highest) class.
+  const match = segments.find((segment) => value < segment.end);
+  return (match ?? segments[segments.length - 1]).label;
+}
+
+function prettifyLabel(label: string) {
   return label
     .split("-")
     .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
@@ -27,6 +56,49 @@ function formatOneDecimalPercent(value: number) {
   return `${(value * 100).toFixed(1)}`;
 }
 
+function formatRange(segment: Segment, index: number, count: number) {
+  const lower = formatOneDecimalPercent(segment.start);
+  const upper = formatOneDecimalPercent(segment.end);
+
+  if (index === 0) return `< ${upper}`;
+  if (index === count - 1 && segment.end >= SCALE_MAX) return `≥ ${lower}`;
+  return `≥ ${lower}, < ${upper}`;
+}
+
+function segmentTone(label: string) {
+  switch (label) {
+    case "low":
+      return "from-accent-500 to-accent-400";
+    case "medium-low":
+      return "from-lime-500 to-yellow-400";
+    case "medium":
+      return "from-yellow-500 to-warning-400";
+    case "medium-high":
+      return "from-orange-500 to-orange-400";
+    case "high":
+      return "from-danger-500 to-rose-500";
+    default:
+      return "from-fg/20 to-fg/10";
+  }
+}
+
+function badgeTone(label: string) {
+  switch (label) {
+    case "low":
+      return "bg-accent-500/10 text-accent-200 ring-accent-400/20";
+    case "medium-low":
+      return "bg-lime-500/10 text-lime-400 ring-lime-500/20";
+    case "medium":
+      return "bg-yellow-500/10 text-warning-400 ring-warning-400/20";
+    case "medium-high":
+      return "bg-orange-500/10 text-orange-400 ring-orange-400/20";
+    case "high":
+      return "bg-danger-500/10 text-danger-400 ring-danger-400/20";
+    default:
+      return "bg-fg/10 text-fg/70 ring-fg/10";
+  }
+}
+
 function ThresholdScale({
   value,
   thresholds,
@@ -34,53 +106,32 @@ function ThresholdScale({
   value: number;
   thresholds: Record<string, number>;
 }) {
-  const ordered = Object.entries(thresholds).sort((a, b) => a[1] - b[1]);
-  const max = 1;
+  const segments = buildSegments(thresholds);
+  const scaleSpan = SCALE_MAX - SCALE_MIN;
 
-  const segments = ordered.map(([label, start], index) => {
-    const end = ordered[index + 1]?.[1] ?? max;
-    const width = Math.max(((end - start) / max) * 100, 6);
-
-    return {
-      label,
-      start,
-      end,
-      width,
-    };
-  });
-
-  const markerPosition = Math.min(Math.max(value * 100, 0), 100);
-  const activeLabel = prettifyRiskLabel(getRiskLabel(value, thresholds));
-
-  const segmentTone = (label: string) => {
-    switch (label) {
-      case "low":
-        return "from-accent-500 to-accent-400";
-      case "medium-low":
-        return "from-lime-500 to-yellow-400";
-      case "medium":
-        return "from-yellow-500 to-warning-400";
-      case "medium-high":
-        return "from-orange-500 to-orange-400";
-      case "high":
-        return "from-danger-500 to-rose-500";
-      default:
-        return "from-fg/20 to-fg/10";
-    }
-  };
+  const markerPosition = Math.min(
+    Math.max(((value - SCALE_MIN) / scaleSpan) * 100, 0),
+    100
+  );
+  const activeKey = getClassLabel(value, segments);
+  const activeLabel = prettifyLabel(activeKey);
 
   return (
     <div className="rounded-2xl surface-card p-4 sm:p-5 ring-1 ring-fg/5">
       <div className="flex items-center justify-between mb-4">
         <div>
           <p className="text-eyebrow tracking-[0.2em]">
-            Risk linguistic thresholds
+            Vulnerability linguistic thresholds
           </p>
           <h3 className="mt-1 text-xl font-semibold tracking-tight">
-            Biodiversity risk scale
+            Biodiversity vulnerability scale
           </h3>
         </div>
-        <div className="rounded-full bg-accent-500/10 px-3 py-1 text-xs font-semibold text-accent-200 ring-1 ring-accent-400/20">
+        <div
+          className={`rounded-full px-3 py-1 text-xs font-semibold ring-1 ${badgeTone(
+            activeKey
+          )}`}
+        >
           {activeLabel}
         </div>
       </div>
@@ -107,10 +158,13 @@ function ThresholdScale({
               <div
                 key={segment.label}
                 className={`h-full bg-gradient-to-r ${segmentTone(segment.label)}`}
-                style={{ width: `${segment.width}%` }}
-                title={`${prettifyRiskLabel(segment.label)}: ${formatOneDecimalPercent(
+                // True proportional width: no artificial minimum.
+                style={{
+                  width: `${((segment.end - segment.start) / scaleSpan) * 100}%`,
+                }}
+                title={`${prettifyLabel(segment.label)}: ${formatOneDecimalPercent(
                   segment.start
-                )}% → ${formatOneDecimalPercent(segment.end)}%`}
+                )}% – ${formatOneDecimalPercent(segment.end)}%`}
               />
             ))}
           </div>
@@ -129,11 +183,12 @@ function ThresholdScale({
           </div>
         </div>
 
-        <div className="mt-5 grid gap-2 sm:grid-cols-5">
+        <div
+          className="mt-5 grid gap-2 grid-cols-1 sm:grid-cols-[repeat(var(--n-classes),minmax(0,1fr))]"
+          style={{ "--n-classes": segments.length } as React.CSSProperties}
+        >
           {segments.map((segment, index) => {
-            const isCurrent =
-              (value >= segment.start && value < segment.end) ||
-              (index === segments.length - 1 && value >= segment.start);
+            const isCurrent = segment.label === activeKey;
 
             return (
               <div
@@ -145,10 +200,10 @@ function ThresholdScale({
                 }`}
               >
                 <p className="text-xs font-semibold uppercase tracking-wider text-fg/55">
-                  {prettifyRiskLabel(segment.label)}
+                  {prettifyLabel(segment.label)}
                 </p>
                 <p className="mt-1 text-sm font-semibold text-fg">
-                  ≥ {formatOneDecimalPercent(segment.start)}
+                  {formatRange(segment, index, segments.length)}
                 </p>
               </div>
             );
@@ -174,24 +229,25 @@ interface BiodiversityLossAssessmentPanelProps {
 }
 
 export default function BiodiversityLossAssessmentPanel({
-  dataType,
   onClose,
   riskMean,
   thresholds,
   caseData,
 }: BiodiversityLossAssessmentPanelProps) {
-  // Use passed data from page.tsx or fallback to hardcoded values
-  const riskValue = riskMean;
-  const riskThresholds = thresholds;
+  // Values are passed from page.tsx; no hardcoded fallbacks.
+  const vulnerabilityValue = riskMean;
+  const vulnerabilityThresholds = thresholds;
+  const hasScore =
+    typeof vulnerabilityValue === "number" &&
+    Number.isFinite(vulnerabilityValue) &&
+    vulnerabilityThresholds !== undefined;
 
   return (
     <>
       {/* Header */}
       <div className="sticky top-0 flex items-center justify-between border-b border-fg/10 bg-shade/30 backdrop-blur-md p-5">
         <div>
-          <p className="text-eyebrow tracking-[0.2em]">
-            Assessment Details
-          </p>
+          <p className="text-eyebrow tracking-[0.2em]">Assessment Details</p>
           <div className="flex items-center gap-2 mt-1">
             <ShieldAlert className="h-5 w-5 text-danger-400" />
             <h2 className="text-2xl font-semibold tracking-tight">
@@ -200,7 +256,9 @@ export default function BiodiversityLossAssessmentPanel({
           </div>
         </div>
         <button
+          type="button"
           onClick={onClose}
+          aria-label="Close assessment panel"
           className="rounded-full p-2 hover:bg-fg/10 transition-colors ring-1 ring-fg/10"
         >
           <X className="h-5 w-5 text-fg/70" />
@@ -209,25 +267,31 @@ export default function BiodiversityLossAssessmentPanel({
 
       {/* Content */}
       <div className="h-[calc(100%-80px)] overflow-y-auto p-6 space-y-6 pb-32">
-        {/* Threshold Scale Component - now using passed data */}
-        {riskValue !== undefined && riskThresholds ? (
-          <ThresholdScale value={riskValue} thresholds={riskThresholds} />
+        {hasScore ? (
+          <ThresholdScale
+            value={vulnerabilityValue}
+            thresholds={vulnerabilityThresholds}
+          />
         ) : (
-          <p className="text-sm text-fg/60">No risk score is available for this location.</p>
+          <p className="text-sm text-fg/60">
+            No vulnerability score is available for this location.
+          </p>
         )}
 
-        {/* Additional Assessment Info */}
+        {/* Assessment criteria */}
         <div className="rounded-2xl surface-card p-4 sm:p-5 ring-1 ring-fg/5">
           <h3 className="text-lg font-semibold text-accent-200 mb-3">
             Assessment Criteria
           </h3>
           <p className="text-sm leading-relaxed text-fg/70">
-            This assessment evaluates the likelihood of biodiversity loss based on habitat degradation, species population trends, and ecosystem fragmentation indicators. The risk scale combines multiple data sources including CHI (Critical Habitat Index), PAI (Protected Area Index), and SRI (Species Richness Index).
+            This assessment evaluates the vulnerability of biodiversity to loss based on habitat degradation, species population trends, and ecosystem fragmentation indicators. The vulnerability scale combines multiple data sources including CHI (Critical Habitat Index), PAI (Protected Area Index), and SRI (Species Richness Index).
           </p>
 
-          {/* Model Configuration */}
+          {/* Model configuration */}
           <div className="mt-4 pt-4 border-t border-fg/10">
-            <h4 className="text-sm font-semibold text-accent-200 mb-2">Model Configuration</h4>
+            <h4 className="text-sm font-semibold text-accent-200 mb-2">
+              Model Configuration
+            </h4>
             <div className="grid grid-cols-2 gap-3 text-sm">
               <div>
                 <p className="text-xs text-fg/45">Vulnerability Index</p>
@@ -235,41 +299,44 @@ export default function BiodiversityLossAssessmentPanel({
               </div>
               <div>
                 <p className="text-xs text-fg/45">Time Period</p>
-                <p className="text-fg/80 font-medium">{caseData?.period ?? "Current"}</p>
+                <p className="text-fg/80 font-medium">
+                  {caseData?.period ?? "Current"}
+                </p>
               </div>
               <div>
                 <p className="text-xs text-fg/45">SRI Logic</p>
-                <p className="text-fg/80 font-medium">{caseData?.sri_logic_type} / {caseData?.sri_correction_method ?? "HFI"}</p>
+                <p className="text-fg/80 font-medium">
+                  {caseData?.sri_logic_type} / {caseData?.sri_correction_method ?? "HFI"}
+                </p>
               </div>
             </div>
           </div>
-
         </div>
 
-        {/* Risk Interpretation */}
+        {/* Score interpretation */}
         <div className="rounded-2xl surface-card p-4 sm:p-5 ring-1 ring-fg/5">
           <h3 className="text-lg font-semibold text-accent-200 mb-3">
-            Risk Interpretation
+            Score Interpretation
           </h3>
 
-          {/* High Risk Explanation */}
           <div className="mb-4">
-            <h4 className="text-sm font-semibold text-danger-400 mb-2">High Risk Meaning</h4>
+            <h4 className="text-sm font-semibold text-danger-400 mb-2">
+              High Vulnerability Meaning
+            </h4>
             <p className="text-sm leading-relaxed text-fg/70">
-              The biodiversity risk score represents the probability of irreversible ecosystem degradation and species decline under current land-use and climate trajectories. A higher risk value indicates greater exposure to biodiversity loss drivers, suggesting material negative impacts on natural capital assets. In the absence of targeted Nature Positive interventions, regions exhibiting elevated risk scores face heightened likelihood of biodiversity depreciation, potentially affecting ecosystem service valuations and long-term portfolio sustainability.
+              The biodiversity vulnerability score represents the susceptibility to irreversible ecosystem degradation and species decline under current land-use and climate trajectories. A higher vulnerability value indicates greater exposure to biodiversity loss drivers, suggesting material negative impacts on natural capital assets. In the absence of targeted Nature Positive interventions, regions exhibiting elevated vulnerability scores face heightened likelihood of biodiversity depreciation, potentially affecting ecosystem service valuations and long-term portfolio sustainability.
             </p>
           </div>
 
-          {/* Low Risk Explanation */}
           <div className="mb-4 pt-3 border-t border-fg/10">
-            <h4 className="text-sm font-semibold text-accent-400 mb-2">Low Risk Meaning</h4>
+            <h4 className="text-sm font-semibold text-accent-400 mb-2">
+              Low Vulnerability Meaning
+            </h4>
             <p className="text-sm leading-relaxed text-fg/70">
-              Conversely, a lower risk score suggests relatively stable ecological conditions with reduced pressure on biodiversity assets. Such regions demonstrate greater resilience to anthropogenic and climatic stressors, indicating lower probability of imminent ecosystem service degradation. These areas may require primarily Passive Protection strategies rather than intensive Active Restoration, potentially representing lower-cost conservation opportunities with established natural capital buffers.
+              Conversely, a lower vulnerability score suggests relatively stable ecological conditions with reduced pressure on biodiversity assets. Such regions demonstrate greater resilience to anthropogenic and climatic stressors, indicating lower likelihood of imminent ecosystem service degradation. These areas may require primarily Passive Protection strategies rather than intensive Active Restoration, potentially representing lower-cost conservation opportunities with established natural capital buffers.
             </p>
           </div>
-
         </div>
-
       </div>
     </>
   );
